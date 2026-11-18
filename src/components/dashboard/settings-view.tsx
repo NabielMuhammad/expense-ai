@@ -8,6 +8,7 @@ import {
   EyeOff,
   Globe,
   Lock,
+  LogOut,
   Pencil,
   Plus,
   Send,
@@ -98,6 +99,19 @@ export function SettingsView({
   const [editCatIcon, setEditCatIcon] = useState("");
   const [editCatColor, setEditCatColor] = useState("slate");
   const [savingCatEdit, setSavingCatEdit] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await apiJson("/api/auth/logout", { method: "POST" });
+      router.push("/login");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
+  };
 
   const systemCategories = categories.filter((c) => c.isSystem);
   const customCategories = categories.filter((c) => !c.isSystem);
@@ -997,6 +1011,34 @@ export function SettingsView({
             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{user.telegramConnected ? "Terhubung" : "Belum terhubung"}</span>
           </span>
+        </div>
+      </section>
+
+      {/* 7. Session & Logout */}
+      <section aria-labelledby="settings-logout-heading" className="ea-card p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h2 id="settings-logout-heading" className="text-base font-bold">
+              Sesi Akun
+            </h2>
+            <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+              Masuk sebagai <strong>{user.name}</strong> ({user.email ?? "Akun Pribadi"}).
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={loggingOut}
+            className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border px-4 text-sm font-semibold transition-colors hover:opacity-90 disabled:opacity-60"
+            style={{
+              borderColor: "var(--status-danger-border, var(--border))",
+              backgroundColor: "var(--status-danger-tint, var(--surface))",
+              color: "var(--status-danger-text, var(--text))",
+            }}
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            <span>{loggingOut ? "Keluar..." : "Keluar dari Akun"}</span>
+          </button>
         </div>
       </section>
     </div>

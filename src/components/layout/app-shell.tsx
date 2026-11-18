@@ -83,6 +83,7 @@ export function AppShell({
   const [categories, setCategories] =
     useState<readonly CategoryDto[]>(initialCategories);
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const monthParam = searchParams.get("month");
   const activeMonth = isValidMonthKey(monthParam)
@@ -123,9 +124,15 @@ export function AppShell({
   );
 
   const handleLogout = async () => {
-    await apiJson("/api/auth/logout", { method: "POST" });
-    router.push("/login");
-    router.refresh();
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await apiJson("/api/auth/logout", { method: "POST" });
+      router.push("/login");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
   };
 
   const initials =
@@ -354,6 +361,22 @@ export function AppShell({
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span>Tambah Transaksi</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                disabled={loggingOut}
+                aria-label="Keluar dari akun"
+                title="Keluar dari akun"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] border transition-colors hover:opacity-90 disabled:opacity-60 md:hidden"
+                style={{
+                  borderColor: "var(--border)",
+                  backgroundColor: "var(--surface)",
+                  color: "var(--text)",
+                }}
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           </div>
