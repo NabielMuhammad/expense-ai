@@ -1,0 +1,12 @@
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+storage
+coverage
+*.log
+Desain.pdf
+desain.md
+Prd bot telegram.md

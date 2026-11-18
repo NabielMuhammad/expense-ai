@@ -1,0 +1,43 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: expense-ai-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      TZ: Asia/Jakarta
+      RECEIPT_STORAGE_DIR: /app/storage/receipts
+    volumes:
+      - expense_ai_receipts:/app/storage/receipts
+
+  # Optional local PostgreSQL container if not pointing DATABASE_URL to Supabase
+  # Start with: docker compose --profile local-db up -d
+  postgres:
+    image: postgres:17-alpine
+    container_name: expense-ai-postgres
+    profiles: ["local-db"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-expense_ai}
+      TZ: Asia/Jakarta
+    ports:
+      - "5432:5432"
+    volumes:
+      - expense_ai_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-expense_ai}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  expense_ai_receipts:
+  expense_ai_pgdata:

@@ -1,0 +1,199 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TransactionSource {
+  TELEGRAM_TEXT
+  TELEGRAM_RECEIPT
+  WEB_DASHBOARD
+
+  @@map("transaction_source")
+}
+
+enum TransactionStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+  DELETED
+
+  @@map("transaction_status")
+}
+
+enum BudgetPeriod {
+  MONTHLY
+
+  @@map("budget_period")
+}
+
+enum AiTaskType {
+  PARSE_TEXT
+  SCAN_RECEIPT
+  QA_INSIGHT
+  MONTHLY_REPORT
+
+  @@map("ai_task_type")
+}
+
+enum AiLogStatus {
+  SUCCESS
+  VALIDATION_FAILED
+  API_ERROR
+  RATE_LIMITED
+
+  @@map("ai_log_status")
+}
+
+model User {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  telegramUserId       BigInt?  @unique @map("telegram_user_id")
+  telegramUsername     String?  @map("telegram_username")
+  email                String?  @unique
+  passwordHash         String?  @map("password_hash")
+  name                 String
+  timezone             String   @default("Asia/Jakarta")
+  currency             String   @default("IDR")
+  monthlyReportEnabled Boolean  @default(true) @map("monthly_report_enabled")
+  budgetAlertEnabled   Boolean  @default(true) @map("budget_alert_enabled")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  categories            Category[]
+  transactions          Transaction[]
+  budgets               Budget[]
+  aiLogs                AiLog[]
+  botSessions           BotSession[]
+  budgetAlertDeliveries BudgetAlertDelivery[]
+
+  @@map("users")
+}
+
+model Category {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  name       String
+  slug       String
+  icon       String
+  colorToken String   @default("slate") @map("color_token")
+  isSystem   Boolean  @default(false) @map("is_system")
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user                  User?                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions          Transaction[]
+  budgets               Budget[]
+  budgetAlertDeliveries BudgetAlertDelivery[]
+
+  // Note: Partial unique indexes categories_system_slug_uidx & categories_user_slug_uidx
+  // are enforced in SQL migrations (0001_init).
+  @@index([userId], map: "categories_user_id_idx")
+  @@index([slug], map: "categories_slug_idx")
+  @@map("categories")
+}
+
+model Transaction {
+  id                String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String            @map("user_id") @db.Uuid
+  categoryId        String            @map("category_id") @db.Uuid
+  amount            BigInt
+  currency          String            @default("IDR")
+  description       String
+  merchant          String?
+  transactionDate   DateTime          @map("transaction_date") @db.Date
+  source            TransactionSource
+  status            TransactionStatus @default(CONFIRMED)
+  idempotencyKey    String?           @unique @map("idempotency_key")
+  telegramChatId    BigInt?           @map("telegram_chat_id")
+  telegramMessageId BigInt?           @map("telegram_message_id")
+  receiptPath       String?           @map("receipt_path")
+  rawItems          Json?             @map("raw_items") @db.JsonB
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt         DateTime?         @map("deleted_at") @db.Timestamptz(6)
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category    Category     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  botSessions BotSession[]
+
+  // Note: Partial indexes transactions_confirmed_cat_date_idx & transactions_pending_created_idx
+  // and CHECK (amount > 0) are enforced in SQL migrations (0001_init).
+  @@index([userId, status, transactionDate(sort: Desc)], map: "transactions_user_status_date_idx")
+  @@index([categoryId], map: "transactions_category_id_idx")
+  @@map("transactions")
+}
+
+model Budget {
+  id                String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String       @map("user_id") @db.Uuid
+  categoryId        String?      @map("category_id") @db.Uuid
+  amount            BigInt
+  period            BudgetPeriod @default(MONTHLY)
+  monthKey          String?      @map("month_key")
+  alertThresholdPct Int          @default(80) @map("alert_threshold_pct")
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  // Note: NULLS NOT DISTINCT unique index budgets_user_cat_month_uidx is enforced in 0001_init.
+  @@index([categoryId], map: "budgets_category_id_idx")
+  @@map("budgets")
+}
+
+model AiLog {
+  id         String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String?     @map("user_id") @db.Uuid
+  taskType   AiTaskType  @map("task_type")
+  status     AiLogStatus
+  latencyMs  Int         @map("latency_ms")
+  tokenUsage Int?        @map("token_usage")
+  errorCode  String?     @map("error_code")
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc)], map: "ai_logs_user_created_idx")
+  @@map("ai_logs")
+}
+
+model BotSession {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId              String    @map("user_id") @db.Uuid
+  telegramChatId      BigInt    @map("telegram_chat_id")
+  state               String
+  targetTransactionId String?   @map("target_transaction_id") @db.Uuid
+  sourceMessageId     BigInt?   @map("source_message_id")
+  payload             Json?     @db.JsonB
+  expiresAt           DateTime  @map("expires_at") @db.Timestamptz(6)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user              User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetTransaction Transaction? @relation(fields: [targetTransactionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, telegramChatId], map: "bot_sessions_user_chat_uidx")
+  @@index([targetTransactionId], map: "bot_sessions_target_tx_idx")
+  @@map("bot_sessions")
+}
+
+model BudgetAlertDelivery {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  categoryId     String?  @map("category_id") @db.Uuid
+  monthKey       String   @map("month_key")
+  thresholdLevel Int      @map("threshold_level")
+  deliveredAt    DateTime @default(now()) @map("delivered_at") @db.Timestamptz(6)
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  // Note: NULLS NOT DISTINCT unique index budget_alert_deliveries_uidx is enforced in 0001_init.
+  @@index([categoryId], map: "budget_alert_deliveries_cat_idx")
+  @@map("budget_alert_deliveries")
+}
